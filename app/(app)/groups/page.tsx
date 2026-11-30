@@ -14,6 +14,7 @@ import { CountdownTimer } from '@/components/ui/CountdownTimer';
 import { cn } from '@/lib/cn';
 import { formatSignedTokens, formatOrdinal, numberWordCapitalized } from '@/lib/formatNumber';
 import { getGroupTasks, type GroupTask } from '@/lib/tasks';
+import { getYourNets } from '@/lib/yourNet';
 import { listPublicGroups } from '@/lib/actions/discover';
 import { isHomeSurfacePublicGroup } from '@/lib/publicGroups';
 
@@ -41,14 +42,14 @@ export default async function GroupsHubPage({ searchParams }: { searchParams: Pr
   }
 
   const groupIds = (groups ?? []).map((g) => g.id);
-  const [{ data: netRows }, { data: seasonsEnabledRows }, { data: openMarketRows }, publicGroupsResult, tasksByGroup] = await Promise.all([
-    supabase.from('membership_ledger_net').select('group_id, net').eq('user_id', user.id),
+  const [yourNets, { data: seasonsEnabledRows }, { data: openMarketRows }, publicGroupsResult, tasksByGroup] = await Promise.all([
+    getYourNets(supabase, user.id, groupIds),
     groupIds.length > 0 ? supabase.from('group_settings').select('group_id, seasons_enabled').in('group_id', groupIds) : Promise.resolve({ data: [] }),
     groupIds.length > 0 ? supabase.from('markets').select('group_id').eq('status', 'open').in('group_id', groupIds) : Promise.resolve({ data: [] }),
     listPublicGroups(),
-    Promise.all(groupIds.map((id) => getGroupTasks(supabase, id, user.id).then((r) => [id, r.tasks] as const))),
+    Promise.all(groupIds.map((id) => getGroupTasks(supabase, id, user.id).then((r) => [id, r.tasks.filter((t) => !t.seen)] as const))),
   ]);
-  const netByGroup = new Map<string, number>((netRows ?? []).map((r: { group_id: string; net: number }) => [r.group_id, Number(r.net)]));
+  const netByGroup = new Map<string, number>([...yourNets].map(([id, n]) => [id, n.net]));
   const seasonsEnabledIds = (seasonsEnabledRows ?? []).filter((r) => r.seasons_enabled).map((r) => r.group_id);
   const { data: intermissionRows } =
     seasonsEnabledIds.length > 0

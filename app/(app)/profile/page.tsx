@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getYourNets } from '@/lib/yourNet';
 import { cookies } from 'next/headers';
 import { createClient, requireUser } from '@/lib/supabase/server';
 import { signOut } from '@/lib/actions/auth';
@@ -58,7 +59,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
   const currentGroup = current?.groups as unknown as { name: string; avatar_key: string | null } | null | undefined;
 
-  const [switcherState, statsResult, betsResult] = current
+  const [switcherState, statsResult, betsResult, yourNets] = current
     ? await Promise.all([
         getGroupBarSwitcherState(supabase, current.group_id, user.id),
         supabase.rpc('get_member_stats', { p_membership_id: current.id }).maybeSingle(),
@@ -70,13 +71,16 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           .is('settled_at', null)
           .not('markets.status', 'in', '(resolved,voided)')
           .order('created_at', { ascending: false }),
+        // get_member_stats' net is all-time; this is this season's once seasons are on.
+        getYourNets(supabase, user.id, [current.group_id]),
       ])
-    : [null, null, null];
+    : [null, null, null, null];
 
   const stats = statsResult?.data as
     | { balance: number; net: number; accuracy_pct: number | null; settled_bet_count: number; best_call_multiple: number | null; best_call_title: string | null }
     | null
     | undefined;
+  const net = current ? (yourNets?.get(current.group_id)?.net ?? Number(stats?.net ?? 0)) : 0;
   // Topping up a bet adds a row; show it as one line per market and pick (same rule as the ledger).
   const openBets = [
     ...((betsResult?.data ?? []) as unknown as OpenBetRow[])
@@ -131,8 +135,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                 <StatCell first label="Balance" value={formatTokens(stats?.balance ?? 0)} />
                 <StatCell
                   label="Net"
-                  value={stats ? formatSignedTokens(Number(stats.net)) : '0'}
-                  tone={stats && Number(stats.net) > 0 ? 'gain' : stats && Number(stats.net) < 0 ? 'alert' : 'ink'}
+                  value={stats ? formatSignedTokens(net) : '0'}
+                  tone={stats && net > 0 ? 'gain' : stats && net < 0 ? 'alert' : 'ink'}
                 />
                 <StatCell label="Accuracy" value={stats?.accuracy_pct != null ? `${stats.accuracy_pct}%` : '—'} />
                 <StatCell label="Settled" value={String(stats?.settled_bet_count ?? 0)} />
