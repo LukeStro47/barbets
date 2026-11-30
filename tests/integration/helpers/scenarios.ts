@@ -14,6 +14,25 @@ export interface CreateGroupOptions {
   seasonCustomEndsAt?: string | null;
   /** Every season starts with betting paused (a per-season gate, separate from group_settings.betting_enabled) — default true so most tests don't have to know about it. Pass false for tests that specifically exercise the paused state. */
   openSeasonBetting?: boolean;
+  /**
+   * Paywall state (see ARCHITECTURE.md "Paywall & billing"). Default 'unlocked' stamps the group
+   * as grandfathered so suites that create more than the free market limit keep working whatever
+   * the target project's app_config says ('grandfathered', not a paid source, so the paid-group
+   * sweep exemptions don't change any lifecycle test). 'preview' leaves it locked and sets
+   * paywall_preview, forcing the paywall on for this one group without touching the global
+   * switch: tests must never flip app_config, since a local run can target production.
+   */
+  paywall?: 'unlocked' | 'preview';
+}
+
+/** Puts a group into a paywall state directly via the service role. */
+export async function setGroupPaywall(groupId: string, state: 'unlocked' | 'preview'): Promise<void> {
+  const patch =
+    state === 'unlocked'
+      ? { unlocked_at: new Date().toISOString(), unlock_source: 'grandfathered', paywall_preview: false }
+      : { unlocked_at: null, unlock_source: null, paywall_preview: true };
+  const { error } = await adminClient.from('groups').update(patch).eq('id', groupId);
+  if (error) throw new Error(`setGroupPaywall: ${error.message}`);
 }
 
 /** owner creates the group; every other listed user joins via invite code. */
@@ -32,6 +51,7 @@ export async function setupGroup(
   });
   if (error || !data) throw new Error(`setupGroup: ${error?.message}`);
   const group = (Array.isArray(data) ? data[0] : data) as GroupRow;
+  await setGroupPaywall(group.id, opts.paywall ?? 'unlocked');
 
   // Betting starts off by default (owner has to flip it on) — tests need
   // markets creatable immediately, so flip it here, re-passing the same

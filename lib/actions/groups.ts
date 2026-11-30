@@ -265,7 +265,7 @@ export async function transferOwnership(groupId: string, newOwnerUserId: string)
   return result;
 }
 
-/** No longer deletes anything immediately — voids and refunds every open market, then schedules the actual removal 5 days out. */
+/** Deletes the group immediately (delete_group voids and refunds every open market first). There is no grace period; a group unlock is lost with the group and is not refunded. */
 export async function deleteGroup(groupId: string): Promise<ActionResult<Group>> {
   const supabase = await createClient();
   const result = await runRpc<Group>(await supabase.rpc('delete_group', { p_group_id: groupId }));
