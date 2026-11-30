@@ -14,6 +14,7 @@ import { WhatsNextCard } from '@/components/groups/WhatsNextCard';
 import { WindingDownCard } from '@/components/groups/WindingDownCard';
 import { formatTokens, formatSignedTokens, formatOrdinal } from '@/lib/formatNumber';
 import { getGroupTasks } from '@/lib/tasks';
+import { getYourNets } from '@/lib/yourNet';
 import { getGroupBarSwitcherState } from '@/lib/groupBar';
 import { GroupBar } from '@/components/layout/GroupBar';
 import { cn } from '@/lib/cn';
@@ -142,7 +143,7 @@ export default async function GroupFeedPage({ params }: { params: Promise<{ grou
   // Scoped to the current season once seasons are on, so a market settled before the season
   // changed doesn't linger in the Settled tab after the fact — it's still reachable, just from
   // the intermission recap's season archive instead (see SeasonMarketsArchiveCard/`/seasons`).
-  const [{ buckets, pendingTokens }, settledPage, { data: standingsRows }, { data: settledBetsRows }, { data: netRow }] = await Promise.all([
+  const [{ buckets, pendingTokens }, settledPage, { data: standingsRows }, { data: settledBetsRows }, yourNets] = await Promise.all([
     getActiveMarkets(supabase, groupId, user.id),
     getSettledMarkets(supabase, groupId, user.id, null, season?.id),
     // The 4a balance card's "2nd of 8" figure — same rank-by-balance shape the winding-down
@@ -156,16 +157,16 @@ export default async function GroupFeedPage({ params }: { params: Promise<{ grou
       .eq('user_id', user.id)
       .eq('markets.group_id', groupId)
       .eq('markets.status', 'resolved'),
-    // The balance card's green delta pill — every ledger entry but the seed, same definition
-    // the leaderboard's all-time card and the groups hub's per-card figure already use.
-    membership ? supabase.from('membership_ledger_net').select('net').eq('membership_id', membership.id).maybeSingle() : Promise.resolve({ data: null }),
+    // The balance card's +/- pill: this season's once seasons are on, else all-time. Same rule
+    // as the leaderboard tile, the groups list and /profile (lib/yourNet.ts).
+    getYourNets(supabase, user.id, [groupId]),
   ]);
   const standings = standingsRows ?? [];
   const yourStandingRank = standingOf(standings, user.id).rank;
   const settledBetsForAccuracy = (settledBetsRows ?? []) as unknown as { side: string | null; option_id: string | null; markets: { outcome: string | null; outcome_option_id: string | null } }[];
   const correctCount = settledBetsForAccuracy.filter((b) => (b.option_id ? b.option_id === b.markets.outcome_option_id : b.side === b.markets.outcome)).length;
   const accuracyPct = settledBetsForAccuracy.length > 0 ? Math.round((correctCount / settledBetsForAccuracy.length) * 100) : null;
-  const netHere = Number((netRow as { net: number } | null)?.net ?? 0);
+  const netHere = yourNets.get(groupId)?.net ?? 0;
 
   // NFL/CFB get a dedicated single-featured-market feed (PipelineGroupFeed) instead of the
   // ordinary Open/Pending/Settled tabs — see that component's own doc comment. "Featured" is
@@ -286,7 +287,7 @@ export default async function GroupFeedPage({ params }: { params: Promise<{ grou
 
         {/* While winding down, the only things left to act on are the in-flight results, and
             WindingDownCard's "Still resolving" list already shows each one with its own action. */}
-        {!windingDown && <WaitingOnYouCard tasks={tasks} />}
+        {!windingDown && <WaitingOnYouCard tasks={tasks.filter((t) => !t.seen)} />}
 
         {group!.pending_bonus_pool > 0 && <PendingBonusPoolNote amount={group!.pending_bonus_pool} />}
 

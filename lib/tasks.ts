@@ -1,4 +1,6 @@
+import { cookies } from 'next/headers';
 import type { createClient } from '@/lib/supabase/server';
+import { SEEN_TASKS_COOKIE, parseSeenTasks, taskKey } from '@/lib/seenTasks';
 
 export interface GroupTask {
   type: 'endorse' | 'vote' | 'review';
@@ -7,6 +9,9 @@ export interface GroupTask {
   /** ISO timestamp this task's window closes — sponsor deadline for endorse, vote-window close for
    *  vote, challenge-window close for review. */
   deadline: string;
+  /** Already shown in the Inbox's Needs-you list (lib/seenTasks.ts). Still actionable, but no
+   *  longer counted by the red dots / "N need you" badges, and the Inbox lists it as news. */
+  seen: boolean;
 }
 
 /**
@@ -32,6 +37,7 @@ export async function getGroupTasks(
   groupId: string,
   userId: string
 ): Promise<{ count: number; tasks: GroupTask[] }> {
+  const seenKeys = parseSeenTasks((await cookies()).get(SEEN_TASKS_COOKIE)?.value);
   const [{ data: sponsorRows }, { data: disputedRows }, { data: proposedRows }] = await Promise.all([
     supabase
       .from('markets')
@@ -56,7 +62,7 @@ export async function getGroupTasks(
   for (const m of sponsorRows ?? []) {
     const byAge = new Date(m.created_at).getTime() + 24 * 3_600_000;
     const byClose = new Date(m.closes_at).getTime() - 5 * 60_000;
-    tasks.push({ type: 'endorse', marketId: m.id, marketTitle: m.title, deadline: new Date(Math.min(byAge, byClose)).toISOString() });
+    tasks.push({ type: 'endorse', marketId: m.id, marketTitle: m.title, deadline: new Date(Math.min(byAge, byClose)).toISOString(), seen: false });
   }
 
   // Proposed markets ride along here too: the same subject lookup and window length apply.
@@ -87,7 +93,7 @@ export async function getGroupTasks(
     // Same lapse check as review below: cast_vote() rejects once the window passes, even though
     // the market stays 'disputed' until expire_stale() next finalizes it.
     if (deadline <= Date.now()) continue;
-    tasks.push({ type: 'vote', marketId: m.id, marketTitle: m.title, deadline: new Date(deadline).toISOString() });
+    tasks.push({ type: 'vote', marketId: m.id, marketTitle: m.title, deadline: new Date(deadline).toISOString(), seen: false });
   }
 
   for (const m of proposedRows ?? []) {
@@ -96,13 +102,15 @@ export async function getGroupTasks(
     if (!p || p.proposer_id === userId || subjectMarketIds.has(m.id)) continue;
     const deadline = new Date(p.proposed_at).getTime() + resolutionWindowHours * 3_600_000;
     if (deadline <= Date.now()) continue;
-    tasks.push({ type: 'review', marketId: m.id, marketTitle: m.title, deadline: new Date(deadline).toISOString() });
+    tasks.push({ type: 'review', marketId: m.id, marketTitle: m.title, deadline: new Date(deadline).toISOString(), seen: false });
   }
 
-  return { count: tasks.length, tasks };
+  for (const t of tasks) t.seen = seenKeys.has(taskKey(t));
+  // count is what the dots and badges show, so it leaves out anything already seen in the Inbox.
+  return { count: tasks.filter((t) => !t.seen).length, tasks };
 }
 
-/** Lighter batched form for a list of groups (all-groups page, BottomNav) — just the count per group, no task detail. */
+/** Lighter batched form for a list of groups (all-groups page, BottomNav) — just the unseen count per group, no task detail. */
 export async function getGroupTaskCounts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   groupIds: string[],

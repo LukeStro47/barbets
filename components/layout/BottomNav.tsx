@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { TASKS_SEEN_EVENT } from '@/lib/seenTasks';
 import { getActiveNavTab, getRouteGroupId, shouldHideBottomNav, LAST_GROUP_COOKIE, type NavTab } from '@/lib/navRoute';
 import { formatTokenInputValue } from '@/lib/formatNumber';
 import { GROUP_NAME_MAX_LENGTH, TOKEN_ALLOCATION_MAX } from '@/lib/limits';
@@ -156,6 +157,19 @@ export function BottomNav({
   // position:fixed uses the layout viewport, which doesn't shrink for the on-screen keyboard, so
   // the bar would float on top of it. There's nothing to switch tabs on mid-type anyway.
   const { visible: keyboardOpen, inset: keyboardInset } = useKeyboardState();
+
+  // The Inbox marks its Needs-you list seen from the client (MarkTasksSeen). This bar lives in the
+  // layout, which a soft navigation doesn't re-render, so hasNeedsYou would stay stale until a
+  // full reload: hide the dot on the event instead, and take the server's word again whenever it
+  // sends a fresh value (a new task arriving brings the dot back).
+  const [seenDismissed, setSeenDismissed] = useState(false);
+  useEffect(() => setSeenDismissed(false), [hasNeedsYou]);
+  useEffect(() => {
+    const onSeen = () => setSeenDismissed(true);
+    window.addEventListener(TASKS_SEEN_EVENT, onSeen);
+    return () => window.removeEventListener(TASKS_SEEN_EVENT, onSeen);
+  }, []);
+  const inboxDot = hasNeedsYou && !seenDismissed;
 
   useEffect(() => {
     if (!switcherOpen && !createOpen && !newGroupOpen) return;
@@ -574,7 +588,7 @@ export function BottomNav({
             {inGroup ? (
               <>
                 <NavItem tab="markets" active={activeTab === 'markets'} onClick={() => goToTab('markets')} />
-                <NavItem tab="inbox" active={activeTab === 'inbox'} onClick={() => goToTab('inbox')} dot={hasNeedsYou} />
+                <NavItem tab="inbox" active={activeTab === 'inbox'} onClick={() => goToTab('inbox')} dot={inboxDot} />
                 <button
                   type="button"
                   onClick={openCreate}
@@ -596,7 +610,7 @@ export function BottomNav({
             ) : (
               <>
                 <NavItem tab="home" width={66} active={activeTab === 'home'} onClick={() => goToTab('home')} />
-                <NavItem tab="inbox" width={66} active={activeTab === 'inbox'} onClick={() => goToTab('inbox')} dot={hasNeedsYou} />
+                <NavItem tab="inbox" width={66} active={activeTab === 'inbox'} onClick={() => goToTab('inbox')} dot={inboxDot} />
                 <NavItem tab="you" width={66} active={activeTab === 'you'} onClick={() => goToTab('you')} Glyph={OUT_OF_GROUP_YOU} />
               </>
             )}

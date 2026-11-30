@@ -5,7 +5,8 @@ import Link from 'next/link';
  * notifications, owner tools, admin...). With a back link it becomes the Ledger drill-in header
  * every mocked screen uses — a sticky white bar with a hairline, a 32px back tile and the title
  * at 15/800 — and bleeds out of its page's 20px/32px padding (`-mx-5 -mt-8`) so it spans the
- * screen the way ScreenHeader does. The subtitle drops underneath as a plain line.
+ * screen the way ScreenHeader does. It also pulls up over the layout's own safe-area-inset-top
+ * padding, as ScreenHeader does, or the status-bar gap is paid twice (an empty white band). The subtitle drops underneath as a plain line.
  *
  * Without a back link it's a top-level page title (26/800), which is how it began.
  */
@@ -28,7 +29,7 @@ export function PageHeader({
   if (backHref) {
     return (
       <div>
-        <header className="sticky top-0 z-40 -mx-5 -mt-8 border-b border-hairline bg-surface pt-[calc(env(safe-area-inset-top)+12px)]">
+        <header className="sticky top-0 z-40 -mx-5 -mt-[calc(2rem+env(safe-area-inset-top))] border-b border-hairline bg-surface pt-[calc(env(safe-area-inset-top)+12px)]">
           <div className="flex items-center gap-[11px] px-3.5 pb-[11px]">
             <Link
               href={backHref}

@@ -9,12 +9,16 @@ import { CountdownTimer } from '@/components/ui/CountdownTimer';
 import { formatRelativeTime } from '@/lib/formatRelativeTime';
 import { formatSignedTokens, formatTokens } from '@/lib/formatNumber';
 import { cn } from '@/lib/cn';
+import { taskKey } from '@/lib/seenTasks';
+import { MarkTasksSeen } from '@/components/inbox/MarkTasksSeen';
 
 /**
  * 4j: everything waiting on you across your groups, then the news. Built entirely from data the
  * viewer can already read under existing RLS — never a replay of notification_events, which has
  * no client read path (see ARCHITECTURE.md):
  *   - Needs you: getGroupTasks() across every group (endorse / vote / review a called result), naming who's asking.
+ *     Opening the Inbox marks them seen (MarkTasksSeen); on the next visit a seen task drops to an
+ *     ordinary "Today" feed row until it's done, and stops counting toward the red dots.
  *   - Paid out / settled: the viewer's own settled bets from the last 14 days.
  *   - Mentions: comments in visible markets whose body carries "@yournickname" in that group.
  *   - Closes soon: open markets the viewer holds a bet on, closing within a day.
@@ -24,7 +28,8 @@ import { cn } from '@/lib/cn';
 type Row =
   | { kind: 'paid'; key: string; href: string; title: string; net: number; at: string; outcome: 'won' | 'lost' | 'voided' }
   | { kind: 'mention'; key: string; href: string; who: string; quote: string; at: string }
-  | { kind: 'closing'; key: string; href: string; title: string; closesAt: string; stake: number; at: string };
+  | { kind: 'closing'; key: string; href: string; title: string; closesAt: string; stake: number; at: string }
+  | { kind: 'task'; key: string; href: string; title: string; action: string; deadline: string | null; at: string };
 
 function dayBucket(iso: string, now: Date): string {
   const d = new Date(iso);
@@ -121,10 +126,29 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const nicknameIn = (groupId: string, userId: string) => (people ?? []).find((p) => p.group_id === groupId && p.user_id === userId)?.nickname ?? '?';
   const avatarOf = new Map((peopleUsers ?? []).map((u) => [u.id, u]));
 
-  const needsYou = tasks.sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
+  const needsYou = tasks.filter((t) => !t.seen).sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
 
   // ── The feed ──
   const rows: Row[] = [];
+  // Already seen in Needs you: still open to act on, so it stays listed, but as news.
+  for (const t of tasks.filter((t) => t.seen)) {
+    const actor = actorByMarket.get(t.marketId);
+    const who = actor ? `@${nicknameIn(t.group.id, actor)}` : 'Someone';
+    rows.push({
+      kind: 'task',
+      key: `task:${t.type}:${t.marketId}`,
+      href: `/groups/${t.group.id}/markets/${t.marketId}`,
+      title:
+        t.type === 'endorse'
+          ? `${who} wants to open "${t.marketTitle}"`
+          : t.type === 'review'
+            ? `${who} called the result of "${t.marketTitle}"`
+            : `${who} says the result of "${t.marketTitle}" was wrong`,
+      action: t.type === 'endorse' ? 'Endorse' : t.type === 'review' ? 'Review it' : 'Have your say',
+      deadline: t.type === 'endorse' ? null : t.deadline,
+      at: new Date().toISOString(),
+    });
+  }
   for (const { g, settled, mentions, openBets } of perGroup) {
     const byMarket = new Map<string, { title: string; status: string; at: string; amount: number; payout: number }>();
     for (const r of settled) {
@@ -181,6 +205,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   return (
     <>
       {barGroup && switcherState && <GroupBar groupName={barGroup.name} avatarKey={barGroup.avatarKey} {...switcherState} />}
+      <MarkTasksSeen taskKeys={tasks.map(taskKey)} />
       <main className="mx-auto max-w-[430px] px-[18px] pt-5 pb-10">
         <h1 className="text-[25px] font-extrabold tracking-[-0.022em] text-ink">Inbox</h1>
         <p className="mt-1.5 text-[13px] text-faint">{subtitle}</p>
@@ -222,13 +247,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                             : `${r.title} didn't go your way`
                         : r.kind === 'mention'
                           ? `@${r.who} mentioned you`
-                          : `${r.title} closes soon`}
+                          : r.kind === 'task'
+                            ? r.title
+                            : `${r.title} closes soon`}
                     </span>
                     <span className="mt-px block truncate font-mono text-[11.5px] text-faint">
                       {r.kind === 'paid' ? (
                         `${r.outcome === 'voided' ? 'Refunded' : formatSignedTokens(r.net)} · ${formatRelativeTime(r.at)}`
                       ) : r.kind === 'mention' ? (
                         `"${r.quote}" · ${formatRelativeTime(r.at)}`
+                      ) : r.kind === 'task' ? (
+                        r.deadline ? (
+                          <>
+                            {r.action} · <CountdownTimer target={r.deadline} prefix="" /> left
+                          </>
+                        ) : (
+                          r.action
+                        )
                       ) : (
                         <>
                           <CountdownTimer target={r.closesAt} prefix="" /> left to add to your {formatTokens(r.stake)}

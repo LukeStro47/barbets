@@ -10,6 +10,7 @@ import { GroupBar } from '@/components/layout/GroupBar';
 import { formatTokens, formatOrdinal, formatSignedTokens, numberWord } from '@/lib/formatNumber';
 import { TITLE_ORDER, type GroupTitleRow } from '@/lib/titles';
 import { cn } from '@/lib/cn';
+import { getYourNets } from '@/lib/yourNet';
 
 function formatShortDate(iso: string): string {
   const d = new Date(iso);
@@ -84,11 +85,11 @@ export default async function LeaderboardPage({
     ? await supabase.from('seasons').select('id, number, name').eq('group_id', groupId).eq('number', latestSeason!.number - 1).maybeSingle()
     : { data: null };
 
-  const [{ data: avatarRows }, { data: titleRows }, { data: netRow }] = await Promise.all([
+  const [{ data: avatarRows }, { data: titleRows }, yourNets] = await Promise.all([
     // No profile pictures in a public group, for anyone.
     isPublic ? Promise.resolve({ data: [] }) : supabase.from('users').select('id, avatar_updated_at, avatar_preset_key').in('id', members.map((m) => m.user_id)),
     supabase.from('group_titles').select('title_key, user_id, stat_value').eq('group_id', groupId),
-    supabase.from('membership_ledger_net').select('net').eq('group_id', groupId).eq('user_id', user.id).maybeSingle(),
+    getYourNets(supabase, user.id, [groupId]),
   ]);
   const avatarByUser = new Map((avatarRows ?? []).map((r: any) => [r.id, r]));
   const yourTitleCount = ((titleRows ?? []) as GroupTitleRow[]).filter((r) => r.user_id === user.id).length;
@@ -96,9 +97,9 @@ export default async function LeaderboardPage({
   const you = members.find((m) => m.user_id === user.id);
   const yourRank = standingOf(members, user.id).rank;
   const leader = members[0];
-  // "net, all season": this season's balance against what everyone was seeded with. A seasons-off
-  // group has one continuous history, so it's the all-time net instead.
-  const yourNet = settings?.seasons_enabled ? (you?.balance ?? 0) - (settings?.seed_amount ?? 0) : Number((netRow as { net: number } | null)?.net ?? 0);
+  // "net, all season" with seasons on (against the seed this season started on, not today's
+  // settings value), else all-time. lib/yourNet.ts holds the rule for every surface.
+  const yourNet = yourNets.get(groupId)?.net ?? 0;
 
   const dayOf = (s: { started_at: string; ends_at: string | null }) => {
     const day = Math.max(1, Math.floor((Date.now() - new Date(s.started_at).getTime()) / 86_400_000) + 1);
