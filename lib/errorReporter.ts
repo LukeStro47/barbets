@@ -91,7 +91,7 @@ const CONTROL_FLOW_DIGESTS = ['NEXT_NOT_FOUND', 'NEXT_REDIRECT', 'NEXT_HTTP_ERRO
  * Duck-typed rather than `instanceof ActionError` so this stays correct across
  * separately-bundled module graphs (instrumentation.ts is its own).
  */
-const EXPECTED_ACTION_CODES = ['not_found', 'forbidden', 'invalid_operation', 'insufficient_balance'];
+const EXPECTED_ACTION_CODES = ['not_found', 'forbidden', 'invalid_operation', 'insufficient_balance', 'payment_required'];
 
 function isExpectedThrow(error: unknown, normalized: Normalized): boolean {
   if (normalized.digest && CONTROL_FLOW_DIGESTS.some((d) => normalized.digest!.startsWith(d))) return true;

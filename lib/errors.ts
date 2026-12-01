@@ -8,20 +8,22 @@ import type { PostgrestError } from '@supabase/supabase-js';
  * the discipline that keeps "market doesn't exist" and "market exists but
  * you're a hidden subject" indistinguishable all the way to the client.
  */
-export type ActionErrorCode = 'not_found' | 'forbidden' | 'invalid_operation' | 'insufficient_balance' | 'unknown';
+export type ActionErrorCode = 'not_found' | 'forbidden' | 'invalid_operation' | 'insufficient_balance' | 'payment_required' | 'unknown';
 
 export class ActionError extends Error {
   code: ActionErrorCode;
-  status: 404 | 403 | 422;
+  status: 404 | 403 | 402 | 422;
 
   constructor(code: ActionErrorCode, message: string) {
     super(message);
     this.code = code;
-    this.status = code === 'not_found' ? 404 : code === 'forbidden' ? 403 : 422;
+    this.status = code === 'not_found' ? 404 : code === 'forbidden' ? 403 : code === 'payment_required' ? 402 : 422;
   }
 }
 
-const KNOWN_CODES: ActionErrorCode[] = ['not_found', 'forbidden', 'invalid_operation', 'insufficient_balance'];
+// payment_required: the group paywall (create_market past the free limit, or turning seasons on
+// without an unlock). See ARCHITECTURE.md "Paywall & billing".
+const KNOWN_CODES: ActionErrorCode[] = ['not_found', 'forbidden', 'invalid_operation', 'insufficient_balance', 'payment_required'];
 
 export function toActionError(error: PostgrestError | Error | null): ActionError {
   const message = error?.message ?? 'Unknown error';
@@ -66,7 +68,8 @@ export function notFoundIfEmpty<T>(data: T | T[] | null): T {
  * these instead, and the calling client code checks `.error` rather than
  * catching an exception.
  */
-export type ActionResult<T> = { data: T; error?: undefined } | { data?: undefined; error: string };
+/** `code` lets a caller branch on the kind of failure without parsing copy (e.g. payment_required opens the unlock sheet). Optional, so hand-built `{ error }` results stay valid. */
+export type ActionResult<T> = { data: T; error?: undefined; code?: undefined } | { data?: undefined; error: string; code?: ActionErrorCode };
 
 /** Strips the internal `code: ` prefix (e.g. "invalid_operation: ") and capitalizes the rest, so the client shows plain human copy instead of what looks like an internal error code. Exported for the rare read path that needs the same copy without going through a Server Action (the /join/[code] page's rate-limit branch). */
 export function friendlyMessage(err: ActionError): string {
@@ -76,7 +79,8 @@ export function friendlyMessage(err: ActionError): string {
 
 export async function runRpc<T>(result: { data: T | T[] | null; error: PostgrestError | null }): Promise<ActionResult<T>> {
   if (result.error) {
-    return { error: friendlyMessage(toActionError(result.error)) };
+    const err = toActionError(result.error);
+    return { error: friendlyMessage(err), code: err.code };
   }
   const data = Array.isArray(result.data) ? result.data[0] : result.data;
   return { data: data as T };

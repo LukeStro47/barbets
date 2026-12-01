@@ -326,6 +326,20 @@ async function buildContent(event: NotificationEvent, isSubject: boolean, winnin
     };
   }
 
+  if (event.event_type === 'group_unlocked') {
+    // actor_id is whoever paid or redeemed (excluded from recipients); null for an admin comp.
+    const { data: member } = event.actor_id
+      ? await admin.from('memberships').select('nickname').eq('group_id', event.group_id).eq('user_id', event.actor_id).maybeSingle()
+      : { data: null };
+    return {
+      title: group.name,
+      body: member
+        ? `@${member.nickname} unlocked ${group.name} for good. Unlimited markets and seasons from here.`
+        : `${group.name} is unlocked for good. Unlimited markets and seasons from here.`,
+      url: `/groups/${event.group_id}`,
+    };
+  }
+
   if (event.event_type === 'assigned_group_moderator') {
     return {
       title: group.name,
