@@ -59,7 +59,9 @@ export async function verifyStorePurchase(userId: string, storeTransactionId: st
   const rcProductId = str(purchase.product_id);
   if (!rcProductId) return null;
   const product = await rcGet(`/projects/${p}/products/${encodeURIComponent(rcProductId)}`);
-  const storeIdentifier = isRec(product) ? str(product.store_identifier) : null;
+  // A Play one-time product can carry its purchase option ('founder_pack_999:default'); the part
+  // before the colon is the product. Mirrors process_revenuecat_event (20261201120000).
+  const storeIdentifier = isRec(product) ? (str(product.store_identifier)?.split(':')[0] ?? null) : null;
   if (!isBillingProductId(storeIdentifier)) return null;
 
   const purchasedAtRaw = purchase.purchased_at;

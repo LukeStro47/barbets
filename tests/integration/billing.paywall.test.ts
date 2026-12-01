@@ -172,6 +172,16 @@ describe('group paywall', () => {
       expect(await credits(users.a.id)).toBe(before + 10);
     });
 
+    test("a Play product id with a purchase-option suffix ('founder_pack_999:default') still credits", async () => {
+      const txn = txnId('founder-suffix');
+      const before = await credits(users.b.id);
+      expect(await processEvent(rcEvent({ app_user_id: users.b.id, product_id: `${FOUNDER}:default`, transaction_id: txn, price: 9.99, store: 'PLAY_STORE' }))).toBe('applied');
+      expect(await credits(users.b.id)).toBe(before + 10);
+      // Taken back again so the credit-count assertions in the tests below still hold.
+      expect(await processEvent(rcEvent({ type: 'CANCELLATION', app_user_id: users.b.id, product_id: `${FOUNDER}:default`, transaction_id: txn }))).toBe('credits_reversed');
+      expect(await credits(users.b.id)).toBe(before);
+    });
+
     test('any member can spend a credit; it unlocks markets and seasons, and cannot be spent twice on one group', async () => {
       const group = await setupGroup(users.owner, [users.a, users.b], { paywall: 'preview' });
       await createMarket(users.a, group.id);
