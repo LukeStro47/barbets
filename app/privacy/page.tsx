@@ -37,13 +37,14 @@ const policySections: Section[] = [
       { lead: 'Product usage and lifecycle events.', p: 'To understand how Barbets is used and to keep it running well, we record certain lifecycle events tied to your account, for example, signing up, joining or creating a group, starting or ending a season, creating a market, and placing a bet. We use these, together with existing records like your groups, markets, and bets, to calculate internal metrics such as how many people are actively using the Service and how well we retain them over time. This data lives in our own database and is visible only to Barbets staff through an internal admin dashboard, it is never sent to, or processed by, any third-party analytics or advertising company.' },
       { lead: 'Install attribution from printed QR codes and NFC tags.', p: 'If you install the Android app by scanning one of our printed QR codes or an NFC tag, the Play Store passes the app a campaign tag identifying the print batch or tag location (for example, "card" or a specific campus). We also log the platform (Android, iOS, or other) and a coarse, non-precise location (country and region, inferred from IP address) for each scan, so we can tell which physical print batch or location led to installs. This happens before you have an account, is not linked to you personally, and involves no third-party analytics service.' },
       { lead: 'Cookies and local storage.', p: 'We use cookies only to keep you signed in (authentication session cookies) and for basic operation of the Service (for example, a beta-access cookie while the beta gate is on). The app also uses your device’s local storage for small preferences, such as remembering that you have already seen the onboarding tour. We use no advertising or cross-site tracking cookies.' },
+      { lead: 'Purchase records.', p: 'If you buy a group unlock or the founder pack in the app, Apple or Google processes the payment. We receive, through RevenueCat, a record of the purchase: which product, when, the price and currency, the store transaction ID, whether it was a test purchase, and which group it was for. We use these records to unlock the right group, handle refunds, and keep our accounts. We never receive your payment card or bank details.' },
       { lead: 'Server logs.', p: 'Like nearly every online service, our hosting providers keep standard server logs (such as IP address, request URL, and timestamp) for security and operations.' },
     ],
   },
   {
     title: 'What we deliberately do not collect',
     blocks: [
-      { p: 'No advertising identifiers, no third-party analytics or tracking SDKs, no contact-list access, and no payment or financial information. The only location signal we ever infer is the coarse, country/region-level estimate described above for QR/NFC scan attribution, and it is never tied to an account. Camera and photo access is used only when you choose to take or attach a picture.' },
+      { p: 'No advertising identifiers, no third-party analytics or tracking SDKs, no contact-list access, and no payment card or bank details (in-app purchases are handled entirely by Apple or Google). The only location signal we ever infer is the coarse, country/region-level estimate described above for QR/NFC scan attribution, and it is never tied to an account. Camera and photo access is used only when you choose to take or attach a picture.' },
     ],
   },
 ];
@@ -94,6 +95,8 @@ const usageSections: Section[] = [
           "Your browser's push service (operated by e.g. Google, Apple, or Mozilla), delivers web push notifications to your browser or installed PWA.",
           'Slack, receives our internal error reports and feedback-form submissions in a private channel we control.',
           'Cloudflare, provides the Turnstile bot-detection check on our sign-up and sign-in forms, described above.',
+          'RevenueCat, records in-app purchases on our behalf. It receives your account ID (a random identifier, not your email) and the purchase details from the store.',
+          'Apple and Google, process in-app purchases under their own privacy policies when you buy something in the app.',
         ],
       },
       { p: 'None of these providers may use your data for anything beyond providing their service to us.' },
@@ -106,6 +109,7 @@ const usageSections: Section[] = [
       { p: 'We keep your information for as long as your account exists, because it is the live state of your groups and games. Some internal data is shorter-lived, for example, processed notification events are purged after 30 days.' },
       { p: "Inactive groups and their data may also be deleted automatically. If a group goes inactive for an extended period, it and its markets may be deleted by an automated process rather than by a member's choice; the group's owner is notified before this happens." },
       { p: 'When you delete your account, your account and personal data are deleted, and your historical game activity is disassociated from you (for example, a market you created simply stops showing a creator). Data held by our processors is deleted according to their standard schedules, and residual copies in backups roll off as backups expire.' },
+      { p: 'Purchase records are kept after an account or group is deleted, because we need them for accounting, tax, and refund handling. When the account or group is deleted, the record is disconnected from it.' },
     ],
   },
   {
@@ -178,7 +182,7 @@ export default async function PrivacyPage() {
 
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink">Privacy policy</h1>
-        <p className="mt-1 text-muted">Last updated: August 28, 2026</p>
+        <p className="mt-1 text-muted">Last updated: December 1, 2026</p>
         <p className="mt-3 text-muted">
           This Privacy Policy explains what information My Barbets LLC, doing business as Barbets ("Barbets," "we,"
           "us," or "our") collects when you use the Barbets application and websites, app.mybarbets.com,
@@ -189,8 +193,9 @@ export default async function PrivacyPage() {
           The short version: we collect only what the app needs to work. No ads, no advertising trackers, and no
           third-party analytics or tracking SDKs, we never sell your data. We do keep basic internal usage statistics
           (like sign-ups and active users) to run and improve Barbets, but that stays inside Barbets; it is never
-          sent to or processed by an outside analytics or advertising company. Barbets is play money only, no payment
-          or financial information is ever collected, because there is nothing to pay for.
+          sent to or processed by an outside analytics or advertising company. Barbets is play money only. The app
+          sells optional group unlocks through the App Store and Google Play, and we never see your card or bank
+          details: Apple or Google handles the payment and we only get a record of what was bought.
         </p>
       </div>
 

@@ -24,6 +24,7 @@ import { JOIN_MESSAGE_MAX_LENGTH } from '@/lib/limits';
 import { COMMON_TIMEZONES, friendlyTimezoneName } from '@/lib/timezone';
 import { SEASON_LENGTH_SHORT_LABEL, type SeasonLength } from '@/lib/seasonLength';
 import { cn } from '@/lib/cn';
+import { openUnlockSheet } from '@/components/billing/UnlockSheet';
 
 const SEASON_LENGTH_BRIEF: Record<SeasonLength, string> = {
   '1m': 'Resets every month.',
@@ -120,6 +121,8 @@ export function LiveRulesForm({
   season,
   activeSeason,
   isPublic,
+  seasonsNeedUnlock = false,
+  groupName,
   canEdit,
   ownerTools,
 }: {
@@ -128,6 +131,10 @@ export function LiveRulesForm({
   season: ActiveSeasonSummary | null;
   activeSeason: { id: string; number: number; name: string | null } | null;
   isPublic: boolean;
+  /** Paywall: turning seasons on needs the group unlocked (update_group_settings raises
+   * payment_required otherwise), so the switch becomes an unlock button instead. */
+  seasonsNeedUnlock?: boolean;
+  groupName?: string;
   canEdit: boolean;
   /** The owner's end/transfer/delete list at the foot of the page (4o2). */
   ownerTools?: { groupName: string; members: { userId: string; nickname: string }[]; deletionScheduled: boolean } | null;
@@ -428,7 +435,18 @@ export function LiveRulesForm({
                             Seasons stay on
                           </span>
                         ) : (
-                          <Switch checked={local.seasonsEnabled} onChange={() => patchLocal({ seasonsEnabled: !local.seasonsEnabled })} />
+                          seasonsNeedUnlock && !local.seasonsEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => openUnlockSheet({ groupId, groupName, reason: 'seasons' })}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 py-[3px] text-[11px] font-bold text-ink"
+                            >
+                              <LockIcon className="h-[11px] w-[11px]" />
+                              Unlock to use
+                            </button>
+                          ) : (
+                            <Switch checked={local.seasonsEnabled} onChange={() => patchLocal({ seasonsEnabled: !local.seasonsEnabled })} />
+                          )
                         )
                       ) : (
                         <span className="shrink-0 text-sm font-bold text-ink">{local.seasonsEnabled ? 'On' : 'Off'}</span>

@@ -15,4 +15,6 @@
  * on a day with no actual content change. The full rewrite of both documents that landed the same
  * calendar day is a real content change and needs its own distinct value to trigger the gate.
  */
-export const CURRENT_POLICY_VERSION = '2026-08-28';
+// '2026-12-01': both documents gained in-app purchases (group unlocks, the founder pack, refunds,
+// RevenueCat as a processor). Terms Section 1 used to promise there was nothing to buy.
+export const CURRENT_POLICY_VERSION = '2026-12-01';

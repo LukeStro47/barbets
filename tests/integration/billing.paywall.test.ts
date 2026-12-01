@@ -119,6 +119,16 @@ describe('group paywall', () => {
       expect(again?.message).toMatch(/^payment_required:/);
     });
 
+    test("get_my_group_unlock_statuses lists only the caller's groups, with the same verdict", async () => {
+      const { data, error } = await users.a.client.rpc('get_my_group_unlock_statuses');
+      expect(error).toBeNull();
+      const rows = data as { group_id: string; unlocked: boolean; can_create_market: boolean; free_used: number; free_limit: number }[];
+      expect(rows.find((r) => r.group_id === group.id)).toMatchObject({ unlocked: false, can_create_market: false, free_used: 2, free_limit: 2 });
+
+      const { data: outRows } = await users.out.client.rpc('get_my_group_unlock_statuses');
+      expect((outRows as { group_id: string }[]).some((r) => r.group_id === group.id)).toBe(false);
+    });
+
     test('turning seasons on is payment_required too', async () => {
       const { error } = await enableSeasons(users.owner, group.id);
       expect(error?.message).toMatch(/^payment_required:/);

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { standingOf } from '@/lib/standing';
 import { redirect } from 'next/navigation';
+import { FounderPackCard } from '@/components/billing/FounderPackCard';
 import { createClient, requireUser } from '@/lib/supabase/server';
 import { StartGroupButton } from '@/components/groups/StartGroupButton';
 import { DiscoverGroupCard } from '@/components/groups/DiscoverGroupCard';
@@ -255,6 +256,8 @@ export default async function GroupsHubPage({ searchParams }: { searchParams: Pr
             Join with code
           </Link>
         </div>
+
+        <FounderPackCard userId={user.id} className="mt-[13px]" />
       </main>
     </>
   );
