@@ -12,24 +12,43 @@ import { reportError } from '@/lib/errorReporter';
  * dashboard verbatim. Set it to `Bearer <REVENUECAT_WEBHOOK_AUTH>`; a bare
  * secret is accepted too.
  *
+ * Both sides are normalized before comparing (trimmed, surrounding quotes and
+ * a leading "Bearer " in any case stripped), because the values are pasted by
+ * hand into two dashboards and a stray newline or a "Bearer " typed into the
+ * Vercel value too is the likeliest way for them to differ. A 401 says which
+ * check failed (`reason`), never anything about the secret itself, since the
+ * first real setup failed with an opaque 401 nobody could diagnose.
+ *
  * Responses: 200 once the event is recorded (including duplicates and events
  * we ignore), so RevenueCat stops retrying. 500 only when the database call
  * itself failed, which makes RevenueCat retry (up to 5 times over ~75 min).
  */
 export const dynamic = 'force-dynamic';
 
-function authorized(header: string | null): boolean {
-  const secret = process.env.REVENUECAT_WEBHOOK_AUTH;
-  if (!secret || !header) return false;
-  const value = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : header;
+function normalizeSecret(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^bearer\s+/i, '')
+    .trim();
+}
+
+type AuthFailure = 'server_secret_not_set' | 'no_authorization_header' | 'secret_mismatch';
+
+function checkAuth(header: string | null): AuthFailure | null {
+  const secret = normalizeSecret(process.env.REVENUECAT_WEBHOOK_AUTH ?? '');
+  if (!secret) return 'server_secret_not_set';
+  const value = normalizeSecret(header ?? '');
+  if (!value) return 'no_authorization_header';
   const a = Buffer.from(value);
   const b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return a.length === b.length && timingSafeEqual(a, b) ? null : 'secret_mismatch';
 }
 
 export async function POST(request: NextRequest) {
-  if (!authorized(request.headers.get('authorization'))) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  const failure = checkAuth(request.headers.get('authorization'));
+  if (failure) {
+    return NextResponse.json({ error: 'unauthorized', reason: failure }, { status: 401 });
   }
 
   let event: unknown;
