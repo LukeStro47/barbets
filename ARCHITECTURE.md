@@ -1104,6 +1104,8 @@ So every group created before the cutoff is free forever (grandfathered) even wi
 
 **Env** (Vercel, server-only): `REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_V2_SECRET_KEY` (a v2 secret key with `customer_information:purchases:read` and `project_configuration:products:read`), `REVENUECAT_PROJECT_ID`. Without the last two, `claimStorePurchase` always returns `'pending'` and everything still works through the webhook.
 
+**Play product ids may carry a purchase-option suffix** (`founder_pack_999:default`, from Google's one-time-products-with-purchase-options model). `process_revenuecat_event` and `lib/revenuecat.ts` both take the part before the colon (`20261201120000`), so either form credits the buyer; `billing_events.raw` keeps the original.
+
 **Not yet confirmed against RevenueCat** (not confirmable from their docs on 2026-11-30, so the code is defensive about each): whether webhook `subscriber_attributes` are the values at send time (a second unlock purchase before the first webhook lands could mis-attribute; the claim path usually wins first); whether a Play Store consumable refund arrives as `CANCELLATION` (any `CANCELLATION` of our products is treated as a refund); the exact v2 purchase/product response field names (`lib/revenuecat.ts` fails closed).
 
 ## PWA & push
