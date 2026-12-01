@@ -6,6 +6,8 @@ import { PageTransition } from '@/components/layout/PageTransition';
 import { PushReminderModal } from '@/components/pwa/PushReminderModal';
 import { OfflineBar } from '@/components/pwa/OfflineBar';
 import { PolicyReapprovalGate } from '@/components/legal/PolicyReapprovalGate';
+import { UnlockSheet } from '@/components/billing/UnlockSheet';
+import { PurchasesBootstrap } from '@/components/billing/PurchasesBootstrap';
 import { getGroupTaskCounts } from '@/lib/tasks';
 import { CURRENT_POLICY_VERSION } from '@/lib/legal';
 import { formatTokens, formatOrdinal } from '@/lib/formatNumber';
@@ -116,6 +118,16 @@ export default async function AppLayout({ children, modal }: { children: React.R
     }
   }
 
+  // Paywall (ARCHITECTURE.md "Paywall & billing"): a group that has used its free markets and
+  // isn't unlocked gets 'unlock_required', so "+" opens the unlock sheet instead of a create flow
+  // that would only fail on submit. Applied last and only where nothing above already blocks,
+  // since "betting is off" or "between seasons" is the more useful thing to say in that case.
+  const { data: unlockRows } = await supabase.rpc('get_my_group_unlock_statuses');
+  for (const row of (unlockRows ?? []) as { group_id: string; can_create_market: boolean }[]) {
+    if (row.can_create_market || bettingStatusByGroup[row.group_id]?.blocked) continue;
+    bettingStatusByGroup[row.group_id] = { blocked: true, reason: 'unlock_required' };
+  }
+
   return (
     // pt-[env(safe-area-inset-top)] used to live on AppHeader itself (now removed) so its own
     // background could extend up into the status bar area; with no top bar to do that, the
@@ -138,6 +150,8 @@ export default async function AppLayout({ children, modal }: { children: React.R
         </PageTransition>
       </PullToRefresh>
       <BottomNav groups={groups} bettingStatusByGroup={bettingStatusByGroup} hasNeedsYou={hasNeedsYou} />
+      <UnlockSheet userId={user.id} />
+      <PurchasesBootstrap userId={user.id} />
       {/* The @modal parallel slot — RouteModal portals its actual content to document.body, so
           where this renders in the tree doesn't matter, only that it renders at all. */}
       {modal}

@@ -351,6 +351,7 @@ function DeleteGroupSheet({ groupId, groupName, onClose }: { groupId: string; gr
       <div className="pt-0.5">
         <ConsequenceRow dotClassName="bg-alert">Every open market is voided and refunded first.</ConsequenceRow>
         <ConsequenceRow dotClassName="bg-ink">The group disappears immediately, for everyone.</ConsequenceRow>
+        <ConsequenceRow dotClassName="bg-ink">If the group was unlocked, the unlock ends with it and isn&apos;t refunded.</ConsequenceRow>
         <ConsequenceRow dotClassName="bg-dash" isLast>
           Awards, seasons and history go with it. This can&apos;t be undone.
         </ConsequenceRow>

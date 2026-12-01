@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createMarket } from '@/lib/actions/markets';
 import { SaveAsTemplateModal } from '@/components/markets/SaveAsTemplateModal';
+import { openUnlockSheet } from '@/components/billing/UnlockSheet';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { GroupAvatar } from '@/components/ui/GroupAvatar';
@@ -386,7 +387,10 @@ export function CreateMarketForm({
         subjectUserIds: hasOptionSubject || !aboutSomeone ? [] : subjects.map((s) => s.userId),
         options: marketType === 'multiple_choice' ? options.map((o) => o.label.trim()) : undefined,
       });
-      if (result.error) setError(result.error);
+      // Out of free markets: the unlock sheet, not an error. The form keeps everything typed, so
+      // once the group is unlocked the same Create tap goes through.
+      if (result.code === 'payment_required') openUnlockSheet({ groupId, groupName, reason: 'markets' });
+      else if (result.error) setError(result.error);
       else router.push(`/groups/${groupId}/markets/${result.data!.id}`);
     });
   }

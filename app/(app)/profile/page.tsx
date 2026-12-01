@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getYourNets } from '@/lib/yourNet';
 import { cookies } from 'next/headers';
+import { FounderPackCard } from '@/components/billing/FounderPackCard';
 import { createClient, requireUser } from '@/lib/supabase/server';
 import { signOut } from '@/lib/actions/auth';
 import { getGroupBarSwitcherState } from '@/lib/groupBar';
@@ -224,6 +225,8 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             </Link>
           </>
         )}
+
+        <FounderPackCard userId={user.id} showBalance className="mt-5" />
       </main>
     </>
   );

@@ -13,6 +13,8 @@ import { cn } from '@/lib/cn';
 import { seasonLabel, groupSettingsSubtitle, membersSubtitle, stakesSubtitle, inviteFooter, groupSetupTitle } from '@/lib/groupManage';
 import { loadGroupManageContext } from '@/lib/groupManageLoad';
 import type { GroupSettings } from '@/lib/actions/groups';
+import { GroupPlanRow } from '@/components/billing/GroupPlanRow';
+import type { GroupUnlockStatus } from '@/lib/billing';
 
 function MemberStack({ members }: { members: { userId: string; nickname: string; avatarUpdatedAt: string | null; avatarPresetKey: string | null }[] }) {
   if (members.length === 0) return null;
@@ -52,6 +54,10 @@ export default async function ManageGroupPage({ params }: { params: Promise<{ gr
     const u = (stackUsers ?? []).find((x) => x.id === m.user_id);
     return { userId: m.user_id, nickname: m.nickname ?? '', avatarUpdatedAt: u?.avatar_updated_at ?? null, avatarPresetKey: u?.avatar_preset_key ?? null };
   });
+
+  const { data: unlockData } = await supabase.rpc('get_group_unlock_status', { p_group_id: groupId });
+  const unlockStatus = ((Array.isArray(unlockData) ? unlockData[0] : unlockData) ?? null) as GroupUnlockStatus | null;
+  const planRow = <GroupPlanRow groupId={groupId} groupName={group.name} status={unlockStatus} />;
 
   const memberCount = roster.length;
   const metaLine = [season ? seasonLabel(season) : null, isOwner || roleLabel ? roleLabel : `${memberCount} in`].filter(Boolean).join(' · ');
@@ -118,6 +124,7 @@ export default async function ManageGroupPage({ params }: { params: Promise<{ gr
           {isOwner ? (
             <>
               {groupSettingsRow}
+              {planRow}
               {ownerRow}
               {membersRow}
               {stakesRow}
@@ -126,6 +133,7 @@ export default async function ManageGroupPage({ params }: { params: Promise<{ gr
           ) : (
             <>
               {groupSettingsRow}
+              {planRow}
               {membersRow}
               {stakesRow}
               {youRow}

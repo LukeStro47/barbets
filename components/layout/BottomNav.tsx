@@ -14,6 +14,7 @@ import { GroupAvatar } from '@/components/ui/GroupAvatar';
 import { BrandTile } from '@/components/ui/BrandMark';
 import { RowChevron } from '@/components/ui/Screen';
 import { NEW_GROUP_EVENT } from '@/components/groups/StartGroupButton';
+import { openUnlockSheet } from '@/components/billing/UnlockSheet';
 import type { MarketType } from '@/lib/marketType';
 
 export type NavGroup = {
@@ -35,7 +36,9 @@ export const OPEN_GROUP_SWITCHER_EVENT = 'barbets:open-group-switcher';
  * they need distinct copy. */
 export interface GroupBettingStatus {
   blocked: boolean;
-  reason?: 'owner_off' | 'season_intermission' | 'season_winding_down' | 'not_moderator';
+  /** 'unlock_required': the group's free markets are used and it isn't unlocked. Opens the unlock
+   * sheet rather than the "can't do that" modal, since it's something the viewer can fix. */
+  reason?: 'owner_off' | 'season_intermission' | 'season_winding_down' | 'not_moderator' | 'unlock_required';
   ownerNickname?: string;
   seasonName?: string;
 }
@@ -251,10 +254,23 @@ export function BottomNav({
 
   const bettingStatus = currentGroup ? bettingStatusByGroup[currentGroup.id] : undefined;
 
+  const needsUnlock = bettingStatus?.reason === 'unlock_required';
+
   const openCreate = () => {
     setSwitcherOpen(false);
+    if (needsUnlock && currentGroup) {
+      openUnlockSheet({ groupId: currentGroup.id, groupName: currentGroup.name, reason: 'markets' });
+      return;
+    }
     setCreateOpen(true);
   };
+
+  /** The create sheet's own blocked path: unlock sheet for the paywall, the explainer otherwise. */
+  function showBlocked() {
+    setCreateOpen(false);
+    if (needsUnlock && currentGroup) openUnlockSheet({ groupId: currentGroup.id, groupName: currentGroup.name, reason: 'markets' });
+    else setBettingOffOpen(true);
+  }
 
   function goToTab(tab: NavTab) {
     if (tab === 'home') router.push('/groups');
@@ -268,8 +284,7 @@ export function BottomNav({
     if (!currentGroup) return;
     // Fail fast: no point starting the form only to be told betting's off on submit.
     if (bettingStatus?.blocked) {
-      setCreateOpen(false);
-      setBettingOffOpen(true);
+      showBlocked();
       return;
     }
     setCreateOpen(false);
@@ -279,8 +294,7 @@ export function BottomNav({
   function browseTemplates() {
     if (!currentGroup) return;
     if (bettingStatus?.blocked) {
-      setCreateOpen(false);
-      setBettingOffOpen(true);
+      showBlocked();
       return;
     }
     setCreateOpen(false);
@@ -596,7 +610,7 @@ export function BottomNav({
                   aria-expanded={createOpen}
                   className={cn(
                     'flex h-12 w-12 items-center justify-center rounded-2xl border-0 bg-signal text-surface shadow-[0_10px_20px_-8px_rgba(45,85,245,0.6)]',
-                    bettingStatus?.blocked && 'opacity-40'
+                    bettingStatus?.blocked && !needsUnlock && 'opacity-40'
                   )}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">

@@ -26,7 +26,7 @@ const sections: Section[] = [
           'Tokens cannot be purchased, sold, transferred outside the Service, exchanged, or withdrawn for money or anything of value.',
           'No real money, prizes, or things of value are ever wagered, won, or lost through the Service.',
           'Token balances are bookkeeping inside your group’s game, not property. You have no ownership interest in tokens, balances, or any other virtual item in the Service.',
-          'Tokens are granted by the Service for free (for example, when you join a group or a new season starts). There are no purchases of any kind in the Service. Nothing costs money, there is nothing to buy, and running out of tokens never costs money (or anything else of value) to fix.',
+          'Tokens are granted by the Service for free (for example, when you join a group or a new season starts). Tokens are never for sale, and running out of tokens never costs money (or anything else of value) to fix. The only things the Service sells are optional feature unlocks for groups, described in Section 11, and they never affect tokens, odds, bets, or outcomes.',
         ],
       },
       { p: 'You agree not to use the Service to conduct or facilitate real-money gambling in any form, including private side agreements that treat tokens, bets, or outcomes in the Service as redeemable for money or anything of value. Doing so violates these Terms and may violate the law. You are responsible for making sure your use of the Service is lawful where you live, and you may not use the Service where doing so is prohibited.' },
@@ -128,10 +128,16 @@ const sections: Section[] = [
     ],
   },
   {
-    title: '11. The apps and app stores',
+    title: '11. The apps, app stores, and purchases',
     blocks: [
       { p: 'The Service is available as a web app and as mobile apps distributed through app stores such as Google Play and the Apple App Store. Your use of an app obtained through a store is also subject to that store’s terms.' },
       { p: 'If you use the iOS app: these Terms are between you and Barbets, not Apple; Apple has no obligation to provide maintenance or support for the app; and Apple is a third-party beneficiary of these Terms with the right to enforce them against you. In the event of any failure of the app to conform to an applicable warranty, you may notify Apple and Apple may refund the purchase price (if any); to the maximum extent permitted by law, Apple has no other warranty obligation with respect to the app.' },
+      { lead: 'Group unlocks.', p: 'Every private group includes a limited number of free markets. After that, any member of the group can unlock it with a one-time in-app purchase. An unlock applies to that one group, for the lifetime of the group (until the group is deleted, by its owner or under the inactivity rules), and gives the group unlimited markets and seasons. It is not a subscription and does not renew. Public groups are never charged.' },
+      { lead: 'Founder pack.', p: 'For a limited time ending December 18, 2026, we offer a pack of group-unlock credits attached to your account. Each credit unlocks one group, as described above. Credits do not expire, but they have no cash value and cannot be transferred, sold, or exchanged.' },
+      { lead: 'What purchases do and do not do.', p: 'Purchases unlock features only. They never buy, add, or change tokens, odds, bets, payouts, or outcomes, and nothing you buy has any cash or monetary value. Section 1 still applies in full: tokens cannot be purchased.' },
+      { lead: 'Payment and refunds.', p: 'Purchases are made through the Apple App Store or Google Play and are processed by Apple or Google under their terms, not by Barbets. We use RevenueCat to record purchases. Refund requests go through the store you bought from, under its policies. If a purchase is refunded or reversed, the unlock or any unused credits it provided may be removed, though markets and seasons already running are not affected. Deleting a group ends its unlock, and the unlock is not refunded. If we suspend or terminate an account or remove a group for violating these Terms, unlocks and credits tied to it are lost and are not refunded, except where the law requires otherwise.' },
+      { lead: 'Free codes.', p: 'We may, at our discretion, give out free codes that unlock a group or add credits. Codes are free, have no cash value, and may not be sold, traded, or exchanged for anything of value.' },
+      { p: 'We may change what is free and what requires an unlock in the future, but we will not take away an unlock you already have for an existing group except as described in this Section.' },
     ],
   },
   {
@@ -145,7 +151,7 @@ const sections: Section[] = [
     title: '13. Termination and account deletion',
     blocks: [
       { p: 'You may stop using the Service at any time, and you may permanently delete your account from the Profile page in the app. Deleting your account removes your account and personal data as described in our Privacy Policy; markets and group records you participated in are handled the same way they are when any member leaves a group.' },
-      { p: 'Sections of these Terms that by their nature should survive termination (including Sections 1, 7, 12, and 14–17) survive.' },
+      { p: 'Sections of these Terms that by their nature should survive termination (including Sections 1, 7, 11 as it relates to refunds, 12, and 14–17) survive.' },
     ],
   },
   {
@@ -226,7 +232,7 @@ export default async function TermsPage() {
 
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink">Terms of use</h1>
-        <p className="mt-1 text-muted">Last updated: August 28, 2026</p>
+        <p className="mt-1 text-muted">Last updated: December 1, 2026</p>
         <p className="mt-3 text-muted">
           These Terms of Service ("Terms") are an agreement between you and My Barbets LLC, doing business as Barbets
           ("Barbets," "we," "us," or "our") governing your use of the Barbets application and websites, including

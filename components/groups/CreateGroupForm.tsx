@@ -4,8 +4,9 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGroup, updateGroupSettings, setGroupAvatar } from '@/lib/actions/groups';
 import { nameActiveSeason } from '@/lib/actions/seasons';
+import { getBillingOverview } from '@/lib/actions/billing';
 import { Switch } from '@/components/ui/Switch';
-import { CaretLeftIcon, CaretDownIcon, CheckIcon, ClockIcon, PencilIcon } from '@/components/ui/icons';
+import { CaretLeftIcon, CaretDownIcon, CheckIcon, ClockIcon, LockIcon, PencilIcon } from '@/components/ui/icons';
 import { GROUP_AVATARS } from '@/lib/avatars';
 import { SEASON_LENGTH_SHORT_LABEL, SEASON_LENGTH_HINTS, type SeasonLength } from '@/lib/seasonLength';
 import { COMMON_TIMEZONES, friendlyTimezoneName } from '@/lib/timezone';
@@ -150,6 +151,18 @@ export function CreateGroupForm({ initialName, initialSeedAmount }: { initialNam
   const [nickname, setNickname] = useState('');
 
   const [seasonsEnabled, setSeasonsEnabled] = useState(false);
+  // Paywall: once it's switched on, a brand-new group can't be unlocked yet, so create_group
+  // refuses seasons. Defaults to allowed (true until the switch) and only locks once the server
+  // says so, so a slow or failed fetch never blocks anyone who could actually use seasons.
+  const [seasonsAllowed, setSeasonsAllowed] = useState(true);
+  useEffect(() => {
+    void getBillingOverview().then((res) => {
+      if (res.data && !res.data.new_group_unlocked) {
+        setSeasonsAllowed(false);
+        setSeasonsEnabled(false);
+      }
+    });
+  }, []);
   // Null, not 'manual': a preselected length is a length nobody chose, and 'manual' quietly
   // becomes the answer for anyone who turns seasons on and scrolls past the list.
   const [seasonLength, setSeasonLength] = useState<SeasonLength | null>(null);
@@ -536,10 +549,19 @@ export function CreateGroupForm({ initialName, initialSeedAmount }: { initialNam
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-extrabold text-ink">Run it in seasons</span>
                 <span className="mt-0.5 block text-[11.5px] leading-[1.45] text-faint">
-                  Balances reset, a champion gets crowned. Off means the group runs indefinitely.
+                  {seasonsAllowed
+                    ? 'Balances reset, a champion gets crowned. Off means the group runs indefinitely.'
+                    : 'Seasons come with unlocking the group. Create it first, then unlock it from Group rules to turn seasons on.'}
                 </span>
               </span>
-              <Switch checked={seasonsEnabled} onChange={() => setSeasonsEnabled((v) => !v)} />
+              {seasonsAllowed ? (
+                <Switch checked={seasonsEnabled} onChange={() => setSeasonsEnabled((v) => !v)} />
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rule px-2.5 py-[3px] text-[11px] font-bold text-muted">
+                  <LockIcon className="h-[11px] w-[11px]" />
+                  Unlock later
+                </span>
+              )}
             </div>
 
             {seasonsEnabled && (
