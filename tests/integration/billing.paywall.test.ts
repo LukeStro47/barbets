@@ -410,4 +410,51 @@ describe('group paywall', () => {
       expect(data).toEqual({ group_id: null, user_id: users.a.id });
     });
   });
+
+  describe('admin console billing tools (20261202100000)', () => {
+    // Never calls set_paywall_enforced as an admin: that is the global switch (see the file header).
+    beforeAll(async () => {
+      await adminClient.from('app_admins').insert({ user_id: users.b.id });
+    });
+    afterAll(async () => {
+      await adminClient.from('app_admins').delete().eq('user_id', users.b.id);
+    });
+
+    test('a non-admin is refused by every one of them, the switch included', async () => {
+      const c = users.a.client;
+      expect((await c.rpc('get_paywall_admin_state')).error?.message).toMatch(/^forbidden:/);
+      expect((await c.rpc('set_paywall_enforced', { p_enforced: true })).error?.message).toMatch(/^forbidden:/);
+      expect((await c.rpc('set_paywall_enforced', { p_enforced: false })).error?.message).toMatch(/^forbidden:/);
+      expect((await c.rpc('create_group_comp_code', { p_label: 'nope' })).error?.message).toMatch(/^forbidden:/);
+      expect((await c.rpc('list_comp_codes')).error?.message).toMatch(/^forbidden:/);
+      expect((await c.rpc('_set_paywall_enforced', { p_enforced: true })).error).not.toBeNull();
+    });
+
+    test('state reports the switch and group counts', async () => {
+      const { data, error } = await users.b.client.rpc('get_paywall_admin_state').single();
+      expect(error).toBeNull();
+      expect(data).toMatchObject({ free_market_limit: expect.any(Number), private_groups: expect.any(Number), locked_groups: expect.any(Number) });
+      expect(typeof (data as { paywall_enforced: boolean }).paywall_enforced).toBe('boolean');
+    });
+
+    test('an admin makes a group code that unlocks a group, and sees it in the list with its use', async () => {
+      const { data: code, error } = await users.b.client.rpc('create_group_comp_code', { p_label: 'integration test admin console', p_max_uses: 2 });
+      expect(error).toBeNull();
+      expect(code).toMatch(/^BARBETS-/);
+
+      const group = await setupGroup(users.owner, [users.a], { paywall: 'preview' });
+      expect((await users.a.client.rpc('redeem_comp_code', { p_group_id: group.id, p_code: code })).data).toBe('unlocked');
+      expect(await groupRow(group.id)).toMatchObject({ unlock_source: 'comp' });
+
+      const { data: list } = await users.b.client.rpc('list_comp_codes');
+      expect((list as { code: string }[]).find((r) => r.code === code)).toMatchObject({ label: 'integration test admin console', max_uses: 2, uses: 1, grants_credits: null });
+    });
+
+    test('bad input is a friendly invalid_operation', async () => {
+      const c = users.b.client;
+      expect((await c.rpc('create_group_comp_code', { p_label: '  ' })).error?.message).toMatch(/^invalid_operation:/);
+      expect((await c.rpc('create_group_comp_code', { p_label: 'x', p_max_uses: 0 })).error?.message).toMatch(/^invalid_operation:/);
+      expect((await c.rpc('create_group_comp_code', { p_label: 'x', p_expires_at: new Date(Date.now() - 1000).toISOString() })).error?.message).toMatch(/^invalid_operation:/);
+    });
+  });
 });

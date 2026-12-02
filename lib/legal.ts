@@ -17,4 +17,6 @@
  */
 // '2026-12-01': both documents gained in-app purchases (group unlocks, the founder pack, refunds,
 // RevenueCat as a processor). Terms Section 1 used to promise there was nothing to buy.
-export const CURRENT_POLICY_VERSION = '2026-12-01';
+// '2026-12-02': Terms Section 11 now says "for good"/"lifetime"/"never expire" means while Barbets
+// operates the Service, and that unlocks and unused credits end, unrefunded, if it shuts down.
+export const CURRENT_POLICY_VERSION = '2026-12-02';

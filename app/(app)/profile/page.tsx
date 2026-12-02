@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getYourNets } from '@/lib/yourNet';
 import { cookies } from 'next/headers';
 import { FOUNDER_RECEIPT_HREF, type BillingOverview } from '@/lib/billing';
+import { ADMIN_ORIGIN } from '@/lib/appOrigin';
 import { createClient, requireUser } from '@/lib/supabase/server';
 import { signOut } from '@/lib/actions/auth';
 import { getGroupBarSwitcherState } from '@/lib/groupBar';
@@ -210,7 +211,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         {isAdmin && (
           <>
             <p className="mt-8 text-[10.5px] font-bold tracking-[0.1em] text-faint uppercase">Admin</p>
-            <Link href="/admin" className="mt-[9px] flex items-center gap-[11px] rounded-[18px] bg-ink px-4 py-3.5">
+            <a href={ADMIN_ORIGIN} target="_blank" rel="noopener noreferrer" className="mt-[9px] flex items-center gap-[11px] rounded-[18px] bg-ink px-4 py-3.5">
               <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] bg-white/12 text-surface">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
                   <path d="M4 8h10M18 8h2M4 16h4M12 16h8" />
@@ -220,10 +221,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-bold text-surface">Admin console</span>
-                <span className="mt-px block text-[11.5px] text-surface/55">Platform-wide, not scoped to any one group</span>
+                <span className="mt-px block text-[11.5px] text-surface/55">Opens admin.mybarbets.com</span>
               </span>
               <RowChevron className="text-surface/60" />
-            </Link>
+            </a>
           </>
         )}
 
