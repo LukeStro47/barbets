@@ -1,26 +1,32 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { getBillingOverview, claimStorePurchase } from '@/lib/actions/billing';
 import { buyProduct, getProductPrice, platformState } from '@/lib/purchases';
-import { FOUNDER_PACK_PRODUCT_ID, type BillingOverview } from '@/lib/billing';
+import { FOUNDER_PACK_PRODUCT_ID, FOUNDER_RECEIPT_HREF, GROUP_UNLOCK_PRODUCT_ID, type BillingOverview } from '@/lib/billing';
 
 /**
- * The founder pack offer (10 group unlocks, sold until app_config.founder_pack_closes_at). Shown
- * on the groups hub and on You, only inside an app binary that has the purchases plugin and only
- * while the offer is on sale: there is no web purchase path, and an old binary can't buy it.
- * With `showBalance`, also shows the user's unspent credits after the window closes (on You).
+ * The founder pack offer on the groups hub (app_config.founder_pack_credits unlocks, sold until
+ * founder_pack_closes_at). Shown only inside an app binary that has the purchases plugin, only
+ * while the offer is on sale, and only to someone who hasn't bought one yet: there is no web
+ * purchase path, and an old binary can't buy it. A successful purchase goes to the receipt.
+ *
+ * Both prices are the store's localized strings (the buyer's currency), with US prices only as
+ * the fallback while they load.
  *
  * Fetches its own state so it can be dropped onto a Server Component page without threading
  * billing data through it.
  */
-export function FounderPackCard({ userId, showBalance = false, className }: { userId: string; showBalance?: boolean; className?: string }) {
+export function FounderPackCard({ userId, className }: { userId: string; className?: string }) {
+  const router = useRouter();
   const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [canBuy, setCanBuy] = useState(false);
   const [price, setPrice] = useState<string | null>(null);
-  const [phase, setPhase] = useState<'idle' | 'working' | 'waiting' | 'done'>('idle');
+  const [unlockPrice, setUnlockPrice] = useState<string | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'working' | 'waiting'>('idle');
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,27 +36,27 @@ export function FounderPackCard({ userId, showBalance = false, className }: { us
     void getBillingOverview().then((res) => {
       if (!cancelled && res.data) setOverview(res.data);
     });
-    if (ready) void getProductPrice(userId, FOUNDER_PACK_PRODUCT_ID).then((p) => !cancelled && setPrice(p));
+    if (ready) {
+      void getProductPrice(userId, FOUNDER_PACK_PRODUCT_ID).then((p) => !cancelled && setPrice(p));
+      void getProductPrice(userId, GROUP_UNLOCK_PRODUCT_ID).then((p) => !cancelled && setUnlockPrice(p));
+    }
     return () => {
       cancelled = true;
     };
   }, [userId]);
 
-  async function refreshUntilCredited(before: number) {
+  async function waitUntilCredited(before: number) {
     setPhase('waiting');
     for (let i = 0; i < 15; i++) {
       const res = await getBillingOverview();
-      if (res.data) {
-        setOverview(res.data);
-        if (res.data.credits > before) {
-          setPhase('done');
-          return;
-        }
+      if (res.data && (res.data.credits > before || res.data.founder_pack_purchased)) {
+        router.push(`${FOUNDER_RECEIPT_HREF}?new=1`);
+        return;
       }
       await new Promise((r) => setTimeout(r, 2000));
     }
     setPhase('idle');
-    setMessage('Your purchase went through and is still processing. Your credits will show up within a few minutes, no need to buy again.');
+    setMessage('Your purchase went through and is still processing. Your unlocks will show up on the You tab within a few minutes, no need to buy again.');
   }
 
   async function buy() {
@@ -66,55 +72,35 @@ export function FounderPackCard({ userId, showBalance = false, className }: { us
       return;
     }
     await claimStorePurchase({ storeTransactionId: outcome.storeTransactionId });
-    await refreshUntilCredited(before);
+    await waitUntilCredited(before);
   }
 
-  if (!overview) return null;
-
-  const onSale = overview.founder_pack_on_sale && canBuy;
-  if (!onSale) {
-    if (!showBalance || overview.credits < 1) return null;
-    return (
-      <div className={cn('flex items-center justify-between rounded-[20px] border border-hairline bg-surface px-[18px] py-4', className)}>
-        <span>
-          <span className="block text-[14px] font-bold text-ink">Group unlocks</span>
-          <span className="mt-0.5 block text-[12px] text-faint">Use one from any group&apos;s unlock screen</span>
-        </span>
-        <span className="font-mono text-[18px] font-semibold text-ink tabular-nums">{overview.credits}</span>
-      </div>
-    );
-  }
+  if (!overview || !overview.founder_pack_on_sale || !canBuy || overview.founder_pack_purchased) return null;
 
   const closes = new Date(overview.founder_pack_closes_at);
   // The close instant is midnight Eastern, so the last day to buy is the day before, there.
-  const lastDay = new Date(closes.getTime() - 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+  const lastMoment = new Date(closes.getTime() - 1);
+  const lastDay = lastMoment.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+  const lastYear = lastMoment.toLocaleDateString('en-US', { year: 'numeric', timeZone: 'America/New_York' });
+  const n = overview.founder_pack_credits;
+  const unlock = unlockPrice ?? '$1.99';
 
   return (
     <div className={cn('rounded-[24px] bg-ink px-5 py-5 text-surface', className)}>
-      <p className="text-[10.5px] font-bold tracking-[0.1em] text-on-ink uppercase">Founder pack</p>
+      <p className="text-[10.5px] font-bold tracking-[0.1em] text-on-ink uppercase">Founder pack · ends {lastDay}</p>
       <p className="mt-2 text-[19px] font-extrabold tracking-[-0.02em]">
-        <span className="font-mono tabular-nums">{overview.founder_pack_credits}</span> group unlocks for{' '}
-        <span className="font-mono tabular-nums">{price ?? '$9.99'}</span>
+        <span className="font-mono tabular-nums">{n}</span> group unlocks for <span className="font-mono tabular-nums">{price ?? '$4.99'}</span>
       </p>
       <p className="mt-1.5 text-[13px] leading-relaxed text-surface/70">
-        Each one unlocks a group for good: unlimited markets and seasons. They never expire. On sale until {lastDay} only.
+        {overview.paywall_enforced ? 'New groups cost ' : 'Soon, new groups will cost '}
+        <span className="font-mono tabular-nums">{unlock}</span> to unlock more than 2 markets. Founder pricing ends with {lastYear}, so grab
+        your <span className="font-mono tabular-nums">{n}</span> before the new year.
       </p>
-      {overview.credits > 0 && (
-        <p className="mt-3 text-[12.5px] text-surface/70">
-          You have <span className="font-mono font-semibold text-surface tabular-nums">{overview.credits}</span> {overview.credits === 1 ? 'unlock' : 'unlocks'} ready to use.
-        </p>
-      )}
-      {phase === 'done' ? (
-        <p className="mt-4 text-[14px] font-bold text-on-ink">Added to your account. Thanks for backing Barbets early.</p>
-      ) : (
-        <Button variant="accent" size="lg" className="mt-4 w-full" disabled={phase !== 'idle'} onClick={buy}>
-          {phase === 'waiting' ? 'Confirming your purchase…' : 'Get the founder pack'}
-        </Button>
-      )}
+      <Button variant="accent" size="lg" className="mt-4 w-full" disabled={phase !== 'idle'} onClick={buy}>
+        {phase === 'waiting' ? 'Confirming your purchase…' : 'Get the founder pack'}
+      </Button>
       {message && <p className="mt-3 text-[12.5px] text-surface/80">{message}</p>}
-      <p className="mt-3 text-[11px] leading-relaxed text-surface/50">
-        One-time purchase through the App Store or Google Play. Unlocks features only, tokens can&apos;t be bought.
-      </p>
+      <p className="mt-3 text-[11px] leading-relaxed text-surface/50">Unlocks features only, tokens can&apos;t be bought.</p>
     </div>
   );
 }

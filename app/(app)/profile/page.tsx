@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getYourNets } from '@/lib/yourNet';
 import { cookies } from 'next/headers';
-import { FounderPackCard } from '@/components/billing/FounderPackCard';
+import { FOUNDER_RECEIPT_HREF, type BillingOverview } from '@/lib/billing';
 import { createClient, requireUser } from '@/lib/supabase/server';
 import { signOut } from '@/lib/actions/auth';
 import { getGroupBarSwitcherState } from '@/lib/groupBar';
@@ -38,7 +38,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const user = await requireUser(supabase);
   const lastGroup = (await cookies()).get(LAST_GROUP_COOKIE)?.value;
 
-  const [{ data: isAdmin }, { data: memberships }, { data: avatarRow }] = await Promise.all([
+  const [{ data: isAdmin }, { data: memberships }, { data: avatarRow }, { data: billing }] = await Promise.all([
     supabase.rpc('is_platform_admin'),
     supabase
       .from('memberships')
@@ -47,6 +47,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       .in('status', ['active', 'dormant'])
       .order('joined_at', { ascending: true }),
     supabase.from('users').select('avatar_updated_at, avatar_preset_key').eq('id', user.id).single(),
+    supabase.rpc('get_billing_overview').maybeSingle<BillingOverview>(),
   ]);
 
   const rows = memberships ?? [];
@@ -226,9 +227,35 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           </>
         )}
 
-        <FounderPackCard userId={user.id} showBalance className="mt-5" />
+        {billing && (billing.credits > 0 || billing.founder_pack_purchased) && (
+          <>
+            <p className="mt-8 text-[10.5px] font-bold tracking-[0.1em] text-faint uppercase">Purchases</p>
+            <UnlocksRow credits={billing.credits} purchased={billing.founder_pack_purchased} />
+          </>
+        )}
       </main>
     </>
+  );
+}
+
+/** Group unlock credits. Links to the founder pack receipt when there is one to show. */
+function UnlocksRow({ credits, purchased }: { credits: number; purchased: boolean }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13.5px] font-bold text-ink">Group unlocks</span>
+        <span className="mt-0.5 block text-[12px] text-faint">{purchased ? 'Founder pack' : "Use one from any group's unlock screen"}</span>
+      </span>
+      <span className="font-mono text-[18px] font-semibold text-ink tabular-nums">{credits}</span>
+    </>
+  );
+  const className = 'mt-[9px] flex items-center gap-[11px] rounded-[18px] border border-hairline bg-surface px-4 py-3.5';
+  if (!purchased) return <div className={className}>{body}</div>;
+  return (
+    <Link href={FOUNDER_RECEIPT_HREF} className={className}>
+      {body}
+      <RowChevron className="text-faint" />
+    </Link>
   );
 }
 

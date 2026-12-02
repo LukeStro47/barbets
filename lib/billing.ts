@@ -7,6 +7,9 @@ export const FOUNDER_PACK_PRODUCT_ID = 'founder_pack_999';
 export const GROUP_UNLOCK_PRODUCT_ID = 'group_unlock_199';
 export type BillingProductId = typeof FOUNDER_PACK_PRODUCT_ID | typeof GROUP_UNLOCK_PRODUCT_ID;
 
+/** The founder pack receipt: where a purchase lands, and where You's "Group unlocks" row links. */
+export const FOUNDER_RECEIPT_HREF = '/profile/purchases';
+
 export function isBillingProductId(value: unknown): value is BillingProductId {
   return value === FOUNDER_PACK_PRODUCT_ID || value === GROUP_UNLOCK_PRODUCT_ID;
 }
@@ -39,4 +42,27 @@ export interface BillingOverview {
   paywall_enforced: boolean;
   /** Whether a group created right now could start with seasons on. */
   new_group_unlocked: boolean;
+  /** The caller has bought (and not been refunded) a founder pack. Hides the offer. */
+  founder_pack_purchased: boolean;
+  /** Groups created before this are free for good once the paywall is enforced. */
+  grandfather_cutoff: string;
+}
+
+/** One row of get_my_founder_pack_purchases(), newest first. */
+export interface FounderPackPurchase {
+  purchased_at: string;
+  credits: number;
+  /** Null until RevenueCat's webhook fills it in (the app's own claim records no price). */
+  amount_cents: number | null;
+  currency: string | null;
+  refunded: boolean;
+}
+
+/** "$4.99", "£4.99", "4,99 €": an amount in the buyer's own currency, in their locale. */
+export function formatMoney(amountCents: number, currency: string, locale?: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amountCents / 100);
+  } catch {
+    return `${(amountCents / 100).toFixed(2)} ${currency}`;
+  }
 }
