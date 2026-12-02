@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { runRpc, type ActionResult } from '@/lib/errors';
 import { verifyStorePurchase } from '@/lib/revenuecat';
-import type { BillingOverview, GroupUnlockStatus } from '@/lib/billing';
+import type { BillingOverview, FounderPackPurchase, GroupUnlockStatus } from '@/lib/billing';
 
 /** Paywall state for one group, from the caller's point of view (their own credits included). */
 export async function getUnlockStatus(groupId: string): Promise<ActionResult<GroupUnlockStatus>> {
@@ -16,6 +16,14 @@ export async function getUnlockStatus(groupId: string): Promise<ActionResult<Gro
 export async function getBillingOverview(): Promise<ActionResult<BillingOverview>> {
   const supabase = await createClient();
   return runRpc<BillingOverview>(await supabase.rpc('get_billing_overview'));
+}
+
+/** The caller's founder pack purchases, newest first (the receipt page). */
+export async function getMyFounderPackPurchases(): Promise<ActionResult<FounderPackPurchase[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_my_founder_pack_purchases');
+  if (error) return runRpc<FounderPackPurchase[]>({ data: null, error });
+  return { data: (data ?? []) as FounderPackPurchase[] };
 }
 
 function revalidateGroup(groupId: string) {

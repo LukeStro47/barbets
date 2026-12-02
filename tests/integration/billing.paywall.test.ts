@@ -39,6 +39,12 @@ async function credits(userId: string): Promise<number> {
   return data?.balance ?? 0;
 }
 
+async function appConfig() {
+  const { data, error } = await adminClient.from('app_config').select('founder_pack_credits, grandfather_cutoff').single();
+  if (error) throw error;
+  return data as { founder_pack_credits: number; grandfather_cutoff: string };
+}
+
 async function groupRow(groupId: string) {
   const { data, error } = await adminClient.from('groups').select('unlocked_at, unlock_source').eq('id', groupId).single();
   if (error) throw error;
@@ -135,13 +141,15 @@ describe('group paywall', () => {
     });
   });
 
-  test('a group outside preview, while the paywall is not enforced, is never gated', async () => {
-    // Locked (no unlocked_at) but not in preview: only the global switch and cutoff decide.
+  test('a group outside preview created before the grandfather cutoff is never gated', async () => {
+    // Locked (no unlocked_at) but not in preview: only the global switch and cutoff decide, and a
+    // group older than the cutoff is free whether or not the target project has the paywall on
+    // (admin_enable_paywall() may or may not have been run there).
     const group = await setupGroup(users.owner, [users.a], { paywall: 'preview' });
-    await adminClient.from('groups').update({ paywall_preview: false }).eq('id', group.id);
+    const { grandfather_cutoff } = await appConfig();
+    const before = new Date(new Date(grandfather_cutoff).getTime() - 86_400_000).toISOString();
+    await adminClient.from('groups').update({ paywall_preview: false, created_at: before }).eq('id', group.id);
     for (let i = 0; i < 3; i++) await createMarket(users.a, group.id);
-    // This holds as long as the target project's app_config.paywall_enforced is false (staging,
-    // and production before the switch) OR the group predates the grandfather cutoff.
     const { data } = await adminClient.rpc('_group_is_unlocked', { p_group_id: group.id });
     expect(data).toBe(true);
   });
@@ -164,19 +172,65 @@ describe('group paywall', () => {
   });
 
   describe('credits', () => {
-    test('founder pack webhook grants 10 credits exactly once per transaction', async () => {
+    test('founder pack webhook grants the configured pack size exactly once per transaction', async () => {
+      const { founder_pack_credits: pack } = await appConfig();
       const txn = txnId('founder');
       const before = await credits(users.a.id);
-      expect(await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn, price: 9.99 }))).toBe('applied');
-      expect(await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn, price: 9.99 }))).toBe('duplicate');
-      expect(await credits(users.a.id)).toBe(before + 10);
+      expect(await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn, price: 4.99 }))).toBe('applied');
+      expect(await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn, price: 4.99 }))).toBe('duplicate');
+      expect(await credits(users.a.id)).toBe(before + pack);
+    });
+
+    test("the price is recorded in the buyer's own currency, not RevenueCat's USD conversion", async () => {
+      const txn = txnId('founder-gbp');
+      await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn, price: 6.3, price_in_purchased_currency: 4.99, currency: 'GBP' }));
+      const { data } = await adminClient.from('billing_events').select('amount_cents, currency').eq('provider_event_id', `txn:${txn}`).single();
+      expect(data).toEqual({ amount_cents: 499, currency: 'GBP' });
+
+      // Without price_in_purchased_currency, `price` is USD and is labelled as such.
+      const txn2 = txnId('founder-usd-only');
+      await processEvent(rcEvent({ app_user_id: users.a.id, product_id: FOUNDER, transaction_id: txn2, price: 6.3, currency: 'GBP' }));
+      const { data: d2 } = await adminClient.from('billing_events').select('amount_cents, currency').eq('provider_event_id', `txn:${txn2}`).single();
+      expect(d2).toEqual({ amount_cents: 630, currency: 'USD' });
+    });
+
+    test('receipt and overview: a founder purchase shows up for its buyer, comp credits do not count, a refund is reported', async () => {
+      const overview = async () => (await users.out.client.rpc('get_billing_overview').single()).data;
+      expect(await overview()).toMatchObject({ founder_pack_purchased: false });
+      expect((await users.out.client.rpc('get_my_founder_pack_purchases')).data).toEqual([]);
+
+      // A comp-code credit grant is not a purchase.
+      const { data: code } = await adminClient.rpc('admin_create_comp_code', { p_label: 'integration test receipt', p_max_uses: 1, p_grants_credits: 1 });
+      const compGroup = await setupGroup(users.out, [], { paywall: 'preview' });
+      expect((await users.out.client.rpc('redeem_comp_code', { p_group_id: compGroup.id, p_code: code })).data).toBe('credits_granted');
+      expect(await overview()).toMatchObject({ founder_pack_purchased: false });
+      expect((await users.out.client.rpc('get_my_founder_pack_purchases')).data).toEqual([]);
+
+      const { founder_pack_credits: pack } = await appConfig();
+      const txn = txnId('founder-receipt');
+      await processEvent(rcEvent({ app_user_id: users.out.id, product_id: FOUNDER, transaction_id: txn, price_in_purchased_currency: 4.99, currency: 'USD' }));
+      const { data: rows, error } = await users.out.client.rpc('get_my_founder_pack_purchases');
+      expect(error).toBeNull();
+      expect(rows).toHaveLength(1);
+      expect(rows![0]).toMatchObject({ credits: pack, amount_cents: 499, currency: 'USD', refunded: false });
+      expect(await overview()).toMatchObject({ founder_pack_purchased: true });
+
+      await processEvent(rcEvent({ type: 'CANCELLATION', app_user_id: users.out.id, product_id: FOUNDER, transaction_id: txn }));
+      const { data: after } = await users.out.client.rpc('get_my_founder_pack_purchases');
+      expect(after![0]).toMatchObject({ refunded: true });
+      expect(await overview()).toMatchObject({ founder_pack_purchased: false });
+
+      // The switch and the any-user purchase lookup are service_role only.
+      expect((await users.out.client.rpc('admin_enable_paywall')).error).not.toBeNull();
+      expect((await users.out.client.rpc('_founder_pack_purchases', { p_user_id: users.a.id })).error).not.toBeNull();
     });
 
     test("a Play product id with a purchase-option suffix ('founder_pack_999:default') still credits", async () => {
       const txn = txnId('founder-suffix');
       const before = await credits(users.b.id);
-      expect(await processEvent(rcEvent({ app_user_id: users.b.id, product_id: `${FOUNDER}:default`, transaction_id: txn, price: 9.99, store: 'PLAY_STORE' }))).toBe('applied');
-      expect(await credits(users.b.id)).toBe(before + 10);
+      const { founder_pack_credits: pack } = await appConfig();
+      expect(await processEvent(rcEvent({ app_user_id: users.b.id, product_id: `${FOUNDER}:default`, transaction_id: txn, price: 4.99, store: 'PLAY_STORE' }))).toBe('applied');
+      expect(await credits(users.b.id)).toBe(before + pack);
       // Taken back again so the credit-count assertions in the tests below still hold.
       expect(await processEvent(rcEvent({ type: 'CANCELLATION', app_user_id: users.b.id, product_id: `${FOUNDER}:default`, transaction_id: txn }))).toBe('credits_reversed');
       expect(await credits(users.b.id)).toBe(before);
@@ -216,12 +270,13 @@ describe('group paywall', () => {
 
     test('founder refund takes back only unspent credits and flags the rest for review', async () => {
       const txn = txnId('refund-founder');
-      await processEvent(rcEvent({ app_user_id: users.b.id, product_id: FOUNDER, transaction_id: txn, price: 9.99 }));
+      const { founder_pack_credits: pack } = await appConfig();
+      await processEvent(rcEvent({ app_user_id: users.b.id, product_id: FOUNDER, transaction_id: txn, price: 4.99 }));
       const group = await setupGroup(users.owner, [users.b], { paywall: 'preview' });
       await users.b.client.rpc('redeem_unlock_credit', { p_group_id: group.id });
-      expect(await credits(users.b.id)).toBe(9);
+      expect(await credits(users.b.id)).toBe(pack - 1);
 
-      expect(await processEvent(rcEvent({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', app_user_id: users.b.id, product_id: FOUNDER, transaction_id: txn, price: -9.99 }))).toBe('needs_review');
+      expect(await processEvent(rcEvent({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', app_user_id: users.b.id, product_id: FOUNDER, transaction_id: txn, price: -4.99 }))).toBe('needs_review');
       expect(await credits(users.b.id)).toBe(0);
       // The group unlocked with the spent credit stays unlocked.
       expect(await groupRow(group.id)).toMatchObject({ unlock_source: 'credit' });
