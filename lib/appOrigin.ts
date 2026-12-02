@@ -11,6 +11,13 @@
  */
 export const APP_ORIGIN = 'https://app.mybarbets.com';
 
+/**
+ * The staff console (barbets-admin repo). Its own sign-in, same accounts, gated on
+ * is_platform_admin(). Linked from You for admins; inside the native app a link to a host other
+ * than server.url opens in the system browser, which is what we want for it.
+ */
+export const ADMIN_ORIGIN = 'https://admin.mybarbets.com';
+
 /** The marketing site. It owns the canonical privacy policy, terms, and support pages. */
 export const SITE_ORIGIN = 'https://mybarbets.com';
 
