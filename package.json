@@ -11,7 +11,6 @@
     "cap:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor-firebase/app": "^8.3.0",
     "@capacitor-firebase/messaging": "^8.3.0",
     "@capacitor/android": "^8.4.2",
     "@capacitor/app": "^8.1.1",
